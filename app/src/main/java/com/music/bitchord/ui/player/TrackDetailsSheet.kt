@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
@@ -89,7 +88,7 @@ fun TrackDetailsSheet(
     var ytNextToken by remember(song.videoId) { mutableStateOf<String?>(null) }
     var ytLoading by remember(song.videoId) { mutableStateOf(youTubeId != null) }
     var ytLoadingMore by remember(song.videoId) { mutableStateOf(false) }
-    var ytExpandAll by remember(song.videoId) { mutableStateOf(false) }
+    var commentsExpanded by remember(song.videoId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
     fun openUrl(url: String) {
@@ -131,7 +130,6 @@ fun TrackDetailsSheet(
         ytComments = emptyList()
         ytCountText = null
         ytNextToken = null
-        ytExpandAll = false
         YouTubeComments.fetch(id).onSuccess { page ->
             ytComments = page.comments
             ytNextToken = page.nextToken
@@ -179,12 +177,81 @@ fun TrackDetailsSheet(
             }
         }
 
+        // Comments first and always open, whichever service they came from:
+        // a preview of the top three is visible the moment the sheet opens,
+        // not hidden behind the SoundCloud or Wikipedia cards or inside an
+        // "expand" step. "Show all" reveals the rest in place.
+        val hasComments = scComments.isNotEmpty() || ytComments.isNotEmpty()
+        if (hasComments || scLoading || ytLoading) {
+            val uiComments: List<UiComment> = if (scComments.isNotEmpty()) {
+                scComments.map { c ->
+                    UiComment(
+                        key = "sc-${c.id}",
+                        author = c.author,
+                        avatarUrl = c.avatarUrl,
+                        text = c.body,
+                        meta = if (c.timestampMs > 0) "at ${SoundCloud.formatDuration(c.timestampMs)}" else "",
+                    )
+                }
+            } else {
+                ytComments.map { c ->
+                    UiComment(
+                        key = "yt-${c.id}",
+                        author = c.author,
+                        avatarUrl = c.avatarUrl,
+                        text = c.text,
+                        meta = c.publishedTime,
+                        badge = when {
+                            c.isCreator -> "creator"
+                            c.isPinned -> "pinned"
+                            else -> null
+                        },
+                        likes = buildList {
+                            c.likeCount?.takeIf { it.isNotBlank() }?.let { add("$it likes") }
+                            c.replyCount?.takeIf { it.isNotBlank() }?.let { add("$it replies") }
+                        }.joinToString(" · ").takeIf { it.isNotEmpty() },
+                    )
+                }
+            }
+            val totalText = when {
+                scTrack != null && scTrack!!.commentCount > 0 -> "${formatCount(scTrack!!.commentCount)} comments"
+                !ytCountText.isNullOrBlank() -> ytCountText
+                uiComments.isNotEmpty() -> "${uiComments.size} comments"
+                else -> null
+            }
+            item(key = "comments") {
+                CommentsCard(
+                    comments = uiComments,
+                    totalText = totalText,
+                    loading = scLoading || ytLoading,
+                    expanded = commentsExpanded,
+                    onToggleExpand = { commentsExpanded = !commentsExpanded },
+                    hasMore = ytNextToken != null,
+                    loadingMore = ytLoadingMore,
+                    onLoadMore = ytNextToken?.let { token ->
+                        {
+                            if (!ytLoadingMore) {
+                                ytLoadingMore = true
+                                scope.launch {
+                                    YouTubeComments.fetch(youTubeId ?: return@launch, token).onSuccess { page ->
+                                        ytComments = (ytComments + page.comments).distinctBy { it.id }
+                                        ytNextToken = page.nextToken
+                                        if (page.countText != null) ytCountText = page.countText
+                                    }
+                                    ytLoadingMore = false
+                                }
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
         if (soundCloudId != null) {
             if (scTrack != null) {
                 item(key = "soundcloud") {
                     SoundCloudCard(
                         track = scTrack!!,
-                        comments = scComments,
                         onOpen = { openUrl(scTrack!!.permalinkUrl) },
                     )
                 }
@@ -201,35 +268,6 @@ fun TrackDetailsSheet(
                             )
                         }
                     }
-                }
-            }
-        }
-
-        if (youTubeId != null) {
-            if (ytLoading || ytComments.isNotEmpty()) {
-                item(key = "youtube-comments") {
-                    YouTubeCommentsCard(
-                        comments = ytComments,
-                        countText = ytCountText,
-                        loading = ytLoading,
-                        loadingMore = ytLoadingMore,
-                        nextToken = ytNextToken,
-                        expandAll = ytExpandAll,
-                        onToggleExpand = { ytExpandAll = !ytExpandAll },
-                        onLoadMore = {
-                            val token = ytNextToken ?: return@YouTubeCommentsCard
-                            if (ytLoadingMore) return@YouTubeCommentsCard
-                            ytLoadingMore = true
-                            scope.launch {
-                                YouTubeComments.fetch(youTubeId, token).onSuccess { page ->
-                                    ytComments = (ytComments + page.comments).distinctBy { it.id }
-                                    ytNextToken = page.nextToken
-                                    if (page.countText != null) ytCountText = page.countText
-                                }
-                                ytLoadingMore = false
-                            }
-                        },
-                    )
                 }
             }
         }
@@ -357,15 +395,12 @@ private fun WikipediaCard(
 @Composable
 private fun SoundCloudCard(
     track: SoundCloudTrackInfo,
-    comments: List<SoundCloudComment>,
     onOpen: () -> Unit,
 ) {
     var expanded by remember(track.id) { mutableStateOf(false) }
-    var showAllComments by remember(track.id) { mutableStateOf(false) }
     val cleanDescription = remember(track.description) {
         track.description.replace(Regex("<[^>]*>"), "").trim()
     }
-    val visibleComments = if (showAllComments) comments else comments.take(4)
     CardSurface {
         Text(
             text = "SOUNDCLOUD",
@@ -429,175 +464,8 @@ private fun SoundCloudCard(
                 }
             }
         }
-        if (comments.isNotEmpty()) {
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = "Comments",
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
-            for (comment in visibleComments) {
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    RemoteArtwork(
-                        url = comment.avatarUrl,
-                        size = 28.dp,
-                        shape = CircleShape,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Column(Modifier.weight(1f)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = comment.author,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onBackground,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (comment.timestampMs > 0) {
-                                Spacer(Modifier.width(6.dp))
-                                Text(
-                                    text = SoundCloud.formatDuration(comment.timestampMs),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Text(
-                            text = comment.body,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-            if (comments.size > 4) {
-                TextButton(
-                    onClick = { showAllComments = !showAllComments },
-                    contentPadding = PaddingValues(0.dp),
-                ) {
-                    Text(if (showAllComments) "Show fewer comments" else "Show all ${comments.size} comments")
-                }
-            }
-        }
         TextButton(onClick = onOpen, contentPadding = PaddingValues(0.dp)) {
             Text("Open on SoundCloud")
-        }
-    }
-}
-
-@Composable
-private fun YouTubeCommentsCard(
-    comments: List<YouTubeComment>,
-    countText: String?,
-    loading: Boolean,
-    loadingMore: Boolean,
-    nextToken: String?,
-    expandAll: Boolean,
-    onToggleExpand: () -> Unit,
-    onLoadMore: () -> Unit,
-) {
-    val visible = if (expandAll) comments else comments.take(3)
-    CardSurface {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                text = "COMMENTS",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (!countText.isNullOrBlank()) {
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = countText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            if (loading) {
-                Spacer(Modifier.width(10.dp))
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-            }
-        }
-        for (comment in visible) {
-            Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.Top) {
-                RemoteArtwork(
-                    url = comment.avatarUrl,
-                    size = 32.dp,
-                    shape = CircleShape,
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = comment.author,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (comment.isCreator) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "♥ creator",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
-                        } else if (comment.isPinned) {
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = "pinned",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                    if (comment.publishedTime.isNotBlank()) {
-                        Text(
-                            text = comment.publishedTime,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    Text(
-                        text = comment.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    val meta = buildList {
-                        comment.likeCount?.takeIf { it.isNotBlank() }?.let { add("$it likes") }
-                        comment.replyCount?.takeIf { it.isNotBlank() }?.let { add("$it replies") }
-                    }.joinToString(" · ")
-                    if (meta.isNotEmpty()) {
-                        Text(
-                            text = meta,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-        if (!loading && comments.size > 3) {
-            TextButton(onClick = onToggleExpand, contentPadding = PaddingValues(0.dp)) {
-                Text(if (expandAll) "Show fewer comments" else "Show all ${comments.size} comments")
-            }
-        }
-        if (nextToken != null) {
-            TextButton(
-                onClick = onLoadMore,
-                enabled = !loadingMore,
-                contentPadding = PaddingValues(0.dp),
-            ) {
-                if (loadingMore) {
-                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Spacer(Modifier.width(8.dp))
-                    Text("Loading comments")
-                } else {
-                    Text("Load more comments")
-                }
-            }
         }
     }
 }
@@ -629,6 +497,148 @@ private fun RemoteArtwork(
                 .clip(shape)
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
+    }
+}
+
+/** One comment row, normalised from either SoundCloud or YouTube. */
+private data class UiComment(
+    val key: String,
+    val author: String,
+    val avatarUrl: String?,
+    val text: String,
+    val meta: String,
+    val badge: String? = null,
+    val likes: String? = null,
+)
+
+/**
+ * The one comments card the details sheet shows, whether the thread came from
+ * SoundCloud or YouTube: a compact preview of the top three with a clear
+ * "Show all" affordance, so comments are visible as soon as the sheet opens.
+ */
+@Composable
+private fun CommentsCard(
+    comments: List<UiComment>,
+    totalText: String?,
+    loading: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    hasMore: Boolean,
+    loadingMore: Boolean,
+    onLoadMore: (() -> Unit)?,
+) {
+    val visible = if (expanded) comments else comments.take(3)
+    CardSurface {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "COMMENTS",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!totalText.isNullOrBlank()) {
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = totalText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (loading) {
+                Spacer(Modifier.width(10.dp))
+                CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+            }
+        }
+        if (visible.isEmpty() && loading) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                text = "Loading comments…",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        visible.forEach { comment ->
+            Spacer(Modifier.height(12.dp))
+            CommentRow(comment)
+        }
+        if (comments.size > 3) {
+            Spacer(Modifier.height(4.dp))
+            TextButton(onClick = onToggleExpand, contentPadding = PaddingValues(0.dp)) {
+                Text(if (expanded) "Show fewer comments" else "Show all ${comments.size} comments")
+            }
+        }
+        if (hasMore && onLoadMore != null) {
+            TextButton(
+                onClick = onLoadMore,
+                enabled = !loadingMore,
+                contentPadding = PaddingValues(0.dp),
+            ) {
+                if (loadingMore) {
+                    CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.width(8.dp))
+                    Text("Loading comments")
+                } else {
+                    Text("Load more comments")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CommentRow(comment: UiComment) {
+    Row(verticalAlignment = Alignment.Top) {
+        RemoteArtwork(
+            url = comment.avatarUrl,
+            size = 32.dp,
+            shape = CircleShape,
+        )
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = comment.author,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (comment.badge != null) {
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = comment.badge,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (comment.badge == "creator") MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (comment.meta.isNotBlank()) {
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = comment.meta,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                    )
+                }
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = comment.text,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = if (comment.text.length > 240) 5 else Int.MAX_VALUE,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!comment.likes.isNullOrBlank()) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = comment.likes,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
