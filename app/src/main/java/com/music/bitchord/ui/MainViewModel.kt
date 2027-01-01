@@ -240,7 +240,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         soundCloudSearchJob = viewModelScope.launch {
             if (debounceMs > 0) delay(debounceMs)
             _soundCloudResults.value = UiState.Loading
-            val result = runCatching { SoundCloud.searchSongs(term) }
+            val result = runCatching {
+                // The engine's rows carry `soundcloud:<id>`; re-key them to the
+                // SoundCloud source (`src:<configId>::<id>`) the way
+                // SoundCloudSource.search does, or the player treats them as
+                // YouTube ids and the track never resolves.
+                val configId = SourceRegistry.configs.value
+                    .firstOrNull { it.kind == SourceKind.SOUNDCLOUD }?.id
+                SoundCloud.searchSongs(term).map { song ->
+                    val raw = song.videoId.removePrefix(SoundCloud.TRACK_PREFIX)
+                    if (configId != null && song.videoId.startsWith(SoundCloud.TRACK_PREFIX) &&
+                        raw.matches(Regex("[0-9]{1,19}"))
+                    ) {
+                        song.copy(videoId = SourceRegistry.trackKey(configId, raw))
+                    } else {
+                        song
+                    }
+                }
+            }
             if (_searchSource.value == SearchSource.SOUNDCLOUD && _query.value.trim() == term) {
                 _soundCloudResults.value = result.fold(
                     onSuccess = { UiState.Success(it) },

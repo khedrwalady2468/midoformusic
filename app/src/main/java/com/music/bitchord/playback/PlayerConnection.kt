@@ -29,7 +29,9 @@ import com.music.bitchord.data.model.PlaybackSourceType
 import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.sources.SourceKind
 import com.music.bitchord.data.sources.SourceRegistry
+import com.music.bitchord.data.soundcloud.SoundCloud
 import com.music.bitchord.data.sources.TrackMatcher
 import com.music.bitchord.download.Downloads
 import com.music.bitchord.ui.rememberIsForeground
@@ -550,6 +552,15 @@ private fun Song.matchQuery(): String = buildString {
 
 fun Song.toMediaItem(): MediaItem {
     val sourceTrack = SourceRegistry.parseTrackKey(videoId)
+    val legacySoundCloudId = videoId
+        .takeIf { it.startsWith(SoundCloud.TRACK_PREFIX) }
+        ?.removePrefix(SoundCloud.TRACK_PREFIX)
+        ?.takeIf { it.matches(Regex("[0-9]{1,19}")) }
+    val legacySoundCloudUri = legacySoundCloudId?.let { raw ->
+        SourceRegistry.configs.value
+            .firstOrNull { it.kind == SourceKind.SOUNDCLOUD }
+            ?.let { SourceRegistry.trackUri(it.id, raw) }
+    }
     // A row from search or a playlist carries no file of its own, but the track
     // may still be on disk from a download — see [Downloads.saved].
     //
@@ -586,6 +597,10 @@ fun Song.toMediaItem(): MediaItem {
         // option either.
         sourceTrack != null -> SourceRegistry.trackUri(sourceTrack.first, sourceTrack.second)
             .let { "$it${matchQuery()}" }
+        // A SoundCloud row kept from before search re-keyed its rows carries a
+        // bare `soundcloud:<id>` id — route it to the SoundCloud source too,
+        // instead of dropping into the YouTube path where nothing resolves it.
+        legacySoundCloudUri != null -> legacySoundCloudUri.let { "$it${matchQuery()}" }
         // A track the listener reverted by hand stays reverted — see
         // [OriginalVersion]. Applied here rather than at the one menu that
         // reverts, because "stays" has to mean the next queue entry built for
