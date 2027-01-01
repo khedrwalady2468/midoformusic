@@ -21,7 +21,7 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-dev-debug:
@@ -104,3 +104,43 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew :shared:jvmTest :app:testDevDebugUnitTest --stacktrace --console=plain
+
+      - name: Name the release APKs
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          arm="$(ls app/build/outputs/apk/dev/debug/*arm64-v8a*.apk | head -n 1)"
+          universal="$(ls app/build/outputs/apk/dev/debug/*universal*.apk | head -n 1)"
+          cp "$arm" release-assets/MedoForMusic-debug-arm64-v8a.apk
+          cp "$universal" release-assets/MedoForMusic-debug-universal.apk
+          sha256sum release-assets/*.apk
+          ls -l release-assets
+
+      - name: Publish debug APKs to GitHub Releases
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          {
+            echo "MedoForMusic - debug build"
+            echo
+            echo "Which file to take"
+            echo
+            echo "- MedoForMusic-debug-arm64-v8a.apk - for most modern phones, including the Samsung Galaxy A13. Smaller download, try this one first."
+            echo "- MedoForMusic-debug-universal.apk - works on any Android phone. Bigger download, use it if the first one will not install."
+            echo
+            echo "This is a debug build, not a store release. It installs over the previous debug build, so there is no need to uninstall the old one. Android may ask you once to allow installs from your browser or file manager."
+            echo
+            echo "Built from commit ${GITHUB_SHA} on $(date -u '+%Y-%m-%d %H:%M UTC')."
+            echo "Licence: GPL-3.0. This project is a fork of BitChord."
+          } > release-notes.md
+          TAG="dev-latest"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "MedoForMusic - debug build (latest)" --notes-file release-notes.md
+          else
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "MedoForMusic - debug build (latest)" --notes-file release-notes.md
+          fi
+          gh release upload "$TAG" release-assets/*.apk --clobber
