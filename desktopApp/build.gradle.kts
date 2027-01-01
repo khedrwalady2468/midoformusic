@@ -102,6 +102,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Generated resource accessors keep the upstream internal package name so
+// imports stay stable regardless of the visible app / project name.
+compose.resources {
+    packageOfResClass = "bitchord.desktopapp.generated.resources"
+}
+
 val linuxOrtGpuEnabled = providers.gradleProperty("bitchord.ort.gpu").orNull == "true"
 val ortVersion = if (targetOs == "windows") "1.24.3" else "1.29.0"
 val ortArtifact = if (targetOs == "linux" && linuxOrtGpuEnabled) {
@@ -785,7 +791,10 @@ compose.desktop {
                 TargetFormat.Deb,
                 TargetFormat.Rpm,
             )
-            packageName = "BitChord"
+            // Windows keeps the internal package name its updater and portable
+            // launcher depend on (BitChord.exe / BitChord.cfg); Linux installs
+            // the renamed app image as MedoForMusic.
+            packageName = if (targetOs == "linux") "MedoForMusic" else "BitChord"
             packageVersion = nativePackageVersion
             description = if (targetOs == "windows") "MedoForMusic" else "Aesthetic YouTube Music client"
             vendor = "BitChord contributors"

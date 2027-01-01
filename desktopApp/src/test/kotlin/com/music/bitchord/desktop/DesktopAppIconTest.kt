@@ -205,11 +205,11 @@ class DesktopAppIconTest {
             assertTrue(changed)
 
             val updated = matching.readText()
-            assertTrue(updated.contains("Icon=bitchord-light"))
+            assertTrue(updated.contains("Icon=medoformusic-light"))
             assertTrue(updated.contains("Icon=media-playback-start"), "Desktop Action icon must stay untouched")
             assertEquals("[Desktop Entry]\nName=Other\nIcon=other\n", unrelated.readText())
             for (size in listOf(48, 128, 256)) {
-                assertTrue(File(xdg, "icons/hicolor/${size}x${size}/apps/bitchord-light.png").isFile)
+                assertTrue(File(xdg, "icons/hicolor/${size}x${size}/apps/medoformusic-light.png").isFile)
             }
         } finally {
             xdg.deleteRecursively()

@@ -42,7 +42,7 @@ internal sealed interface DesktopLaunchRequest {
 }
 
 internal object DesktopCli {
-    const val USAGE: String = """Usage: bitchord-desktop-revived [OPTION]
+    const val USAGE: String = """Usage: medoformusic [OPTION]
 
 Control the running MedoForMusic window and playback. Without an option, shows or
 raises the main window, starting MedoForMusic when it is not already running.

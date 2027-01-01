@@ -30,7 +30,7 @@ internal object DesktopLinuxIconSync {
         xdgDataHome: File = defaultXdgDataHome(),
         refreshCaches: Boolean = true,
     ): Boolean {
-        val iconName = "bitchord-${icon.slug}"
+        val iconName = "medoformusic-${icon.slug}"
         val key = "${xdgDataHome.absolutePath}:$iconName"
         if (lastSyncedIconName == key) return false
 
