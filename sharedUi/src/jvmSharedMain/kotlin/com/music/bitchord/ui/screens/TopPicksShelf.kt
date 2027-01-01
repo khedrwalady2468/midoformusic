@@ -134,6 +134,7 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import androidx.compose.foundation.Image
 
 /*
  * Home's "Top Picks for You": Apple Music's lead row of tall cards, each one
@@ -412,15 +413,14 @@ private fun TopPickCard(
             }
         }
         if (branded) {
-            Icon(
+            Image(
                 painter = painterResource(Res.drawable.ic_logo),
                 contentDescription = null,
-                tint = Color.White,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 12.dp)
                     .height(15.dp)
-                    .aspectRatio(730f / 484f),
+                    .aspectRatio(1f),
             )
         }
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth()) {
@@ -1662,15 +1662,14 @@ private fun MoodTile(mood: TopPickMood, onClick: (TopPickMood, String) -> Unit, 
     val open = { onClick(mood, title) }
     val artwork: @Composable BoxScope.() -> Unit = {
         MoodArt(mood, mood.style(), Modifier.fillMaxSize(), square = true)
-        Icon(
+        Image(
             painter = painterResource(Res.drawable.ic_logo),
             contentDescription = null,
-            tint = Color.White,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 8.dp, end = 8.dp)
                 .height(11.dp)
-                .aspectRatio(730f / 484f),
+                .aspectRatio(1f),
         )
     }
     Column(modifier.clickable(indication = null, interactionSource = null, onClick = open)) {

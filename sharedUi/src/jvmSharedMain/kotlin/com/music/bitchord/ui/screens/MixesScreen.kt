@@ -69,6 +69,7 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.theme.rememberArtworkPalette
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import androidx.compose.foundation.Image
 
 /**
  * YouTube Music's "Mixed for you" cards, laid out the way Apple Music lays out
@@ -272,10 +273,9 @@ private fun StationTile(
                     .fillMaxWidth(),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
+                Image(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = Color.White,
                     modifier = Modifier
                         .fillMaxWidth(TILE_LOGO_FRACTION)
                         .aspectRatio(LOGO_ASPECT),
@@ -527,8 +527,8 @@ private const val TILE_VEIL_ALPHA = 0.18f
 /** The mark's width against the tile's. */
 private const val TILE_LOGO_FRACTION = 0.42f
 
-/** ic_logo's viewport, 730 x 484 — see HomeTitle. */
-private const val LOGO_ASPECT = 730f / 484f
+/** ic_logo's viewport, 1:1. */
+private const val LOGO_ASPECT = 1f
 
 /** One fixed width on every screen; about one and a half Home cards. */
 private val FEATURE_CARD_WIDTH = 240.dp

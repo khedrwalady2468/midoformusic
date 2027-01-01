@@ -78,6 +78,7 @@ import com.music.bitchord.ui.player.MeshPalette
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.theme.AccentRed
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.Image
 
 /**
  * The Replay as a run of full-screen cards you tap through.
@@ -413,11 +414,10 @@ private fun StoryChrome(
                 modifier = Modifier.weight(1f),
             )
             // The mark and the word together, the way the card carries it.
-            Icon(
+            Image(
                 painter = painterResource(R.drawable.ic_logo),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.9f),
-                modifier = Modifier.size(width = 26.dp, height = 17.dp),
+                modifier = Modifier.size(18.dp),
             )
             Spacer(Modifier.width(7.dp))
             Text(

@@ -47,6 +47,7 @@ import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.screens.LocalDesktopCompactHeadings
 import java.util.Locale
+import androidx.compose.foundation.Image
 
 /**
  * One headline number, as a card you could keep in a wallet.
@@ -170,11 +171,10 @@ fun ReplayCreditCard(
                         modifier = Modifier.weight(1f),
                     )
                     Spacer(Modifier.width(8.dp))
-                    Icon(
+                    Image(
                         painter = painterResource(Res.drawable.ic_logo),
                         contentDescription = null,
-                        tint = if (lightMode) Color(0xFF303849) else Color.White.copy(alpha = 0.85f),
-                        modifier = Modifier.size(width = 26.dp, height = 17.dp),
+                        modifier = Modifier.size(17.dp),
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -261,11 +261,10 @@ fun ReplayCreditCard(
                     modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(10.dp))
-                Icon(
+                Image(
                     painter = painterResource(Res.drawable.ic_logo),
                     contentDescription = null,
-                    tint = if (lightMode) Color(0xFF303849) else Color.White,
-                    modifier = Modifier.size(width = 34.dp, height = 22.dp),
+                    modifier = Modifier.size(22.dp),
                 )
             }
 
